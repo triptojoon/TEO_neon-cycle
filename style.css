@@ -621,3 +621,202 @@ body {
   background: rgba(0, 240, 255, 0.1);
   font-weight: 800;
 }
+
+/* Start Lights (traffic-light countdown) */
+.start-lights {
+  position: absolute;
+  top: 27%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  transition: opacity 0.5s ease;
+}
+
+.start-lights.fade {
+  opacity: 0;
+}
+
+.lights-housing {
+  display: flex;
+  gap: 18px;
+  padding: 14px 22px;
+  background: linear-gradient(180deg, #151b2b, #070a12);
+  border: 2px solid #2a3550;
+  border-radius: 18px;
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.6), inset 0 2px 6px rgba(255, 255, 255, 0.05);
+}
+
+.lamp {
+  width: 58px;
+  height: 58px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 35%, #3a1218, #1a070a);
+  border: 3px solid #0b0e16;
+  box-shadow: inset 0 -4px 8px rgba(0, 0, 0, 0.7);
+  transition: background 0.08s, box-shadow 0.08s;
+}
+
+.lamp.on {
+  background: radial-gradient(circle at 35% 35%, #ffd0d6, #ff2a40 45%, #a0001a);
+  box-shadow: 0 0 26px 6px rgba(255, 40, 70, 0.85), 0 0 60px rgba(255, 40, 70, 0.45);
+}
+
+.lamp.go {
+  background: radial-gradient(circle at 35% 35%, #e0ffe9, #22ff77 45%, #00a043);
+  box-shadow: 0 0 30px 8px rgba(40, 255, 120, 0.9), 0 0 70px rgba(40, 255, 120, 0.5);
+}
+
+.start-lights-text {
+  font-size: 54px;
+  font-weight: 900;
+  letter-spacing: 6px;
+  color: #ffffff;
+  text-shadow: 0 0 24px rgba(0, 240, 255, 0.9), 0 0 6px #fff;
+}
+
+.start-lights-hint {
+  font-size: 13px;
+  font-weight: 700;
+  color: #cceeff;
+  background: rgba(8, 14, 28, 0.78);
+  padding: 5px 14px;
+  border-radius: 999px;
+  border: 1px solid rgba(0, 229, 255, 0.4);
+}
+
+.start-lights-hint b {
+  color: #00f0ff;
+}
+
+/* Camera mode & spectate labels */
+.hud-camera {
+  position: absolute;
+  top: 232px;
+  right: 16px;
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.5px;
+  color: #9cb8dc;
+  background: rgba(7, 12, 26, 0.78);
+  border: 1px solid rgba(0, 229, 255, 0.35);
+  border-radius: 999px;
+  padding: 4px 12px;
+}
+
+.hud-spectate {
+  position: absolute;
+  top: 88px;
+  left: 50%;
+  transform: translateX(-50%);
+  font-size: 14px;
+  font-weight: 700;
+  color: #e8f4ff;
+  background: rgba(8, 14, 28, 0.82);
+  border: 1px solid rgba(255, 159, 28, 0.55);
+  border-radius: 999px;
+  padding: 6px 16px;
+}
+
+.hud-spectate b {
+  color: #ffb84d;
+}
+
+/* Victory Celebration */
+.victory-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 15;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-start;
+  padding-top: 12vh;
+  gap: 10px;
+  cursor: pointer;
+  background: radial-gradient(circle at center 30%, rgba(255, 215, 0, 0.12), transparent 60%);
+  overflow: hidden;
+}
+
+.victory-crown {
+  font-size: 64px;
+  animation: crownBounce 1s ease-in-out infinite;
+  filter: drop-shadow(0 0 18px rgba(255, 215, 0, 0.9));
+}
+
+.victory-title {
+  font-size: clamp(56px, 10vw, 110px);
+  font-weight: 900;
+  letter-spacing: 8px;
+  background: linear-gradient(90deg, #ff2a55, #ffd700, #39ff14, #00f0ff, #ff2ae6, #ff2a55);
+  background-size: 300% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  filter: drop-shadow(0 0 22px rgba(255, 215, 0, 0.7));
+  animation: victoryPop 0.6s cubic-bezier(0.2, 1.6, 0.4, 1) both, rainbowShift 2.5s linear infinite;
+}
+
+.victory-sub {
+  font-size: 18px;
+  font-weight: 800;
+  color: #ffffff;
+  background: rgba(8, 14, 28, 0.78);
+  padding: 8px 20px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 215, 0, 0.6);
+  animation: fadeUp 0.6s 0.3s ease-out both;
+}
+
+.victory-skip {
+  margin-top: auto;
+  margin-bottom: 6vh;
+  font-size: 12px;
+  color: #9cb8dc;
+  opacity: 0.8;
+}
+
+.confetti {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.confetti i {
+  position: absolute;
+  top: -20px;
+  width: 9px;
+  height: 15px;
+  border-radius: 2px;
+  opacity: 0.95;
+  animation-name: confettiFall;
+  animation-timing-function: linear;
+  animation-iteration-count: infinite;
+}
+
+@keyframes confettiFall {
+  0% { transform: translate3d(0, -20px, 0) rotate(0deg); }
+  100% { transform: translate3d(var(--drift), 105vh, 0) rotate(var(--spin)); }
+}
+
+@keyframes victoryPop {
+  from { transform: scale(0.3); opacity: 0; }
+  to { transform: scale(1); opacity: 1; }
+}
+
+@keyframes rainbowShift {
+  from { background-position: 0% 50%; }
+  to { background-position: 300% 50%; }
+}
+
+@keyframes crownBounce {
+  0%, 100% { transform: translateY(0) rotate(-6deg); }
+  50% { transform: translateY(-12px) rotate(6deg); }
+}
+
+@keyframes fadeUp {
+  from { transform: translateY(14px); opacity: 0; }
+  to { transform: translateY(0); opacity: 1; }
+}

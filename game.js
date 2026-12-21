@@ -295,7 +295,121 @@
 
       this.engineOsc1.start();
       this.engineOsc2.start();
+
+      // Tire skid (drift squeal): looping noise + wobbling squeal tone
+      const skidLen = this.ctx.sampleRate * 2;
+      const skidBuf = this.ctx.createBuffer(1, skidLen, this.ctx.sampleRate);
+      const skidData = skidBuf.getChannelData(0);
+      for (let i = 0; i < skidLen; i++) skidData[i] = Math.random() * 2 - 1;
+      this.skidNoise = this.ctx.createBufferSource();
+      this.skidNoise.buffer = skidBuf;
+      this.skidNoise.loop = true;
+      this.skidFilter = this.ctx.createBiquadFilter();
+      this.skidFilter.type = 'bandpass';
+      this.skidFilter.frequency.value = 1700;
+      this.skidFilter.Q.value = 4.5;
+
+      this.skidTone = this.ctx.createOscillator();
+      this.skidTone.type = 'sawtooth';
+      this.skidTone.frequency.value = 980;
+      this.skidToneFilter = this.ctx.createBiquadFilter();
+      this.skidToneFilter.type = 'bandpass';
+      this.skidToneFilter.frequency.value = 1150;
+      this.skidToneFilter.Q.value = 8;
+      this.skidToneGain = this.ctx.createGain();
+      this.skidToneGain.gain.value = 0.35;
+      this.skidLfo = this.ctx.createOscillator();
+      this.skidLfo.frequency.value = 13;
+      this.skidLfoGain = this.ctx.createGain();
+      this.skidLfoGain.gain.value = 55;
+      this.skidLfo.connect(this.skidLfoGain);
+      this.skidLfoGain.connect(this.skidTone.frequency);
+
+      this.skidGain = this.ctx.createGain();
+      this.skidGain.gain.value = 0;
+      this.skidNoise.connect(this.skidFilter);
+      this.skidFilter.connect(this.skidGain);
+      this.skidTone.connect(this.skidToneFilter);
+      this.skidToneFilter.connect(this.skidToneGain);
+      this.skidToneGain.connect(this.skidGain);
+      this.skidGain.connect(this.ctx.destination);
+      this.skidNoise.start();
+      this.skidTone.start();
+      this.skidLfo.start();
+
       this.running = true;
+    }
+
+    updateSkid(intensity) {
+      if (!this.ctx || !this.running) return;
+      const now = this.ctx.currentTime;
+      const k = Math.max(0, Math.min(1, intensity));
+      // Fast attack, slightly slower release so the screech tails off
+      this.skidGain.gain.setTargetAtTime(k * 0.16, now, k > 0 ? 0.03 : 0.09);
+      this.skidFilter.frequency.setTargetAtTime(1400 + k * 900 + Math.random() * 250, now, 0.05);
+      this.skidTone.frequency.setTargetAtTime(880 + k * 260, now, 0.08);
+    }
+
+    playCountdownBeep(isGo) {
+      if (!this.ctx) return;
+      const now = this.ctx.currentTime;
+      const osc = this.ctx.createOscillator();
+      const gain = this.ctx.createGain();
+      osc.type = 'square';
+      osc.frequency.setValueAtTime(isGo ? 1046 : 523, now);
+      const dur = isGo ? 0.55 : 0.22;
+      gain.gain.setValueAtTime(0.0001, now);
+      gain.gain.exponentialRampToValueAtTime(0.12, now + 0.01);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + dur);
+      osc.connect(gain);
+      gain.connect(this.ctx.destination);
+      osc.start(now);
+      osc.stop(now + dur + 0.02);
+    }
+
+    playVictory() {
+      if (!this.ctx) return;
+      const now = this.ctx.currentTime;
+      const notes = [523, 659, 784, 1046, 784, 1046, 1318];
+      const times = [0, 0.12, 0.24, 0.36, 0.56, 0.68, 0.84];
+      notes.forEach((f, i) => {
+        const t = now + times[i];
+        const dur = i === notes.length - 1 ? 0.9 : 0.18;
+        const osc = this.ctx.createOscillator();
+        const gain = this.ctx.createGain();
+        osc.type = 'triangle';
+        osc.frequency.setValueAtTime(f, t);
+        gain.gain.setValueAtTime(0.0001, t);
+        gain.gain.exponentialRampToValueAtTime(0.16, t + 0.015);
+        gain.gain.exponentialRampToValueAtTime(0.001, t + dur);
+        osc.connect(gain);
+        gain.connect(this.ctx.destination);
+        osc.start(t);
+        osc.stop(t + dur + 0.02);
+      });
+    }
+
+    playFirework() {
+      if (!this.ctx) return;
+      const now = this.ctx.currentTime;
+      const len = Math.floor(this.ctx.sampleRate * 0.4);
+      const buf = this.ctx.createBuffer(1, len, this.ctx.sampleRate);
+      const d = buf.getChannelData(0);
+      for (let i = 0; i < len; i++) {
+        // Crackly pops: sparse random impulses decaying over time
+        d[i] = (Math.random() < 0.08 ? (Math.random() * 2 - 1) : 0) * Math.exp(-i / (this.ctx.sampleRate * 0.12));
+      }
+      const src = this.ctx.createBufferSource();
+      src.buffer = buf;
+      const hp = this.ctx.createBiquadFilter();
+      hp.type = 'highpass';
+      hp.frequency.value = 1200;
+      const gain = this.ctx.createGain();
+      gain.gain.value = 0.22;
+      src.connect(hp);
+      hp.connect(gain);
+      gain.connect(this.ctx.destination);
+      src.start(now);
     }
 
     updateEngine(speedRatio, isBoosting, isWheelie, active) {
@@ -899,6 +1013,30 @@
   let elapsedMatch = 0;
   let currentRadius = INITIAL_RADIUS;
 
+  // Start-light countdown (racers frozen until GO)
+  const COUNTDOWN_DURATION = 3.0;
+  let countdownTimer = 0;
+  let countdownStep = -1;
+  let goFlashTimer = 0;
+  let pendingStartBanner = null;
+
+  // Camera modes: chase (default) / wide (high & far) / top (overhead)
+  const CAMERA_MODES = [
+    { id: 'chase', label: '기본 추적' },
+    { id: 'wide', label: '와이드' },
+    { id: 'top', label: '탑뷰' }
+  ];
+  let cameraModeIdx = Math.max(0, CAMERA_MODES.findIndex(m => m.id === localStorage.getItem('neon_cycle_camera_mode')));
+  let spectateIdx = 0;
+  const camLook = new THREE.Vector3();
+
+  // Victory celebration
+  let celebrateTimer = 0;
+  let celebrateAngle = 0;
+  let fireworkTimer = 0;
+  let celebrateDone = null;
+  let celebrateTarget = null;
+
   // Shared geometries for trails & pickups
   const wallBoxGeo = new THREE.BoxGeometry(0.32, 1.55, 1);
   const blueZoneGeo = new THREE.CylinderGeometry(1.45, 1.45, 0.14, 14);
@@ -922,7 +1060,15 @@
     if (code === 'Escape' && gameState === 'playing' && (isPracticeMode || isObbyMode)) {
       exitPracticeToLobby();
     }
-    if (gameState === 'playing' && ['Space', 'ControlLeft', 'ControlRight', 'ShiftLeft', 'ShiftRight'].includes(code)) {
+    if (gameState === 'playing' && !e.repeat) {
+      if (code === 'KeyC') cycleCameraMode();
+      // While spectating (player eliminated): ←/→ or Tab switches the watched rider
+      const p = racers[0];
+      if (p && !p.alive && (code === 'ArrowLeft' || code === 'ArrowRight' || code === 'Tab')) {
+        cycleSpectate(code === 'ArrowLeft' ? -1 : 1);
+      }
+    }
+    if (gameState === 'playing' && ['Space', 'Tab', 'ControlLeft', 'ControlRight', 'ShiftLeft', 'ShiftRight', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(code)) {
       e.preventDefault();
     }
   });
@@ -1002,6 +1148,7 @@
   }
 
   function clearWorldEntities() {
+    clearSparks();
     for (const r of racers) {
       scene.remove(r.meshObj.root);
     }
@@ -1216,7 +1363,7 @@
       document.getElementById('hud').classList.remove('hidden');
       document.getElementById('btn-exit-practice').classList.remove('hidden');
       hideBanner();
-      showBanner('OBBY RACE!', '점프대·가속 발판으로 장애물을 넘어 1등으로 골인하세요!');
+      beginCountdown(['OBBY RACE!', '점프대·가속 발판으로 장애물을 넘어 1등으로 골인하세요!']);
       return;
     }
 
@@ -1266,8 +1413,148 @@
     document.getElementById('hud').classList.remove('hidden');
     document.getElementById('btn-exit-practice').classList.toggle('hidden', !isPracticeMode);
     hideBanner();
-    if (isPracticeMode) {
-      showBanner('PRACTICE MODE', '자유 연습장 · 자폭 없음 · ESC로 나가기');
+    beginCountdown(isPracticeMode ? ['PRACTICE MODE', '자유 연습장 · 자폭 없음 · ESC로 나가기'] : null);
+  }
+
+  // =========================================================
+  // 5b. START LIGHTS COUNTDOWN · CAMERA MODES · SPECTATE
+  // =========================================================
+  const startLightsEl = document.getElementById('start-lights');
+  const startLightsTextEl = document.getElementById('start-lights-text');
+  const lampEls = Array.from(document.querySelectorAll('#start-lights .lamp'));
+
+  function beginCountdown(bannerAfterGo) {
+    countdownTimer = COUNTDOWN_DURATION;
+    countdownStep = -1;
+    goFlashTimer = 0;
+    pendingStartBanner = bannerAfterGo;
+    spectateIdx = 0;
+    const p = racers[0];
+    camLook.set(p.x, p.y + 1, p.z);
+    lampEls.forEach(l => l.classList.remove('on', 'go'));
+    startLightsTextEl.textContent = 'READY';
+    startLightsEl.classList.remove('hidden', 'fade');
+    updateCameraModeLabel();
+  }
+
+  function updateCountdown(dt) {
+    countdownTimer -= dt;
+    // Step 0,1,2 = red lamps lighting one by one, step 3 = GO (all green)
+    const step = countdownTimer > 0 ? Math.min(2, Math.floor(COUNTDOWN_DURATION - countdownTimer)) : 3;
+    if (step !== countdownStep) {
+      countdownStep = step;
+      if (step < 3) {
+        lampEls.forEach((l, i) => {
+          l.classList.toggle('on', i <= step);
+          l.classList.remove('go');
+        });
+        startLightsTextEl.textContent = String(3 - step);
+        sound.playCountdownBeep(false);
+      } else {
+        lampEls.forEach(l => { l.classList.remove('on'); l.classList.add('go'); });
+        startLightsTextEl.textContent = 'GO!';
+        sound.playCountdownBeep(true);
+        goFlashTimer = 1.0;
+        // Starting burst of sparks behind every rider
+        racers.forEach(r => {
+          const bx = r.x + Math.sin(r.heading) * 1.2;
+          const bz = r.z + Math.cos(r.heading) * 1.2;
+          spawnSparks(bx, r.y + 0.3, bz, r.colorHex, 18, { speed: 9, up: 5 });
+        });
+        if (pendingStartBanner) showBanner(pendingStartBanner[0], pendingStartBanner[1]);
+        pendingStartBanner = null;
+      }
+    }
+  }
+
+  function updateGoFlash(dt) {
+    if (goFlashTimer <= 0) return;
+    goFlashTimer -= dt;
+    if (goFlashTimer < 0.5) startLightsEl.classList.add('fade');
+    if (goFlashTimer <= 0) startLightsEl.classList.add('hidden');
+  }
+
+  function cycleCameraMode() {
+    cameraModeIdx = (cameraModeIdx + 1) % CAMERA_MODES.length;
+    try { localStorage.setItem('neon_cycle_camera_mode', CAMERA_MODES[cameraModeIdx].id); } catch (_) {}
+    updateCameraModeLabel();
+    showBanner('CAMERA', `${CAMERA_MODES[cameraModeIdx].label} 시점`);
+  }
+
+  function updateCameraModeLabel() {
+    const el = document.getElementById('hud-camera');
+    if (el) el.textContent = `📷 ${CAMERA_MODES[cameraModeIdx].label} [C]`;
+  }
+
+  function cycleSpectate(dir) {
+    const alive = racers.filter(r => r.alive);
+    if (alive.length === 0) return;
+    spectateIdx = (spectateIdx + dir + alive.length) % alive.length;
+  }
+
+  function getCameraTarget() {
+    const player = racers[0];
+    if (player.alive) return player;
+    const alive = racers.filter(r => r.alive);
+    if (alive.length === 0) return player;
+    spectateIdx = Math.min(spectateIdx, alive.length - 1);
+    return alive[spectateIdx];
+  }
+
+  function updateCamera(target, dt) {
+    const mode = CAMERA_MODES[cameraModeIdx].id;
+    const fx = -Math.sin(target.heading);
+    const fz = -Math.cos(target.heading);
+    let dX, dY, dZ, lX, lY, lZ;
+    let targetFov = target.isBoosting ? 78 : 68;
+
+    if (mode === 'wide') {
+      // Higher and farther back: see the riders around and ahead of you
+      const dist = target.isBoosting ? 24 : 21;
+      dX = target.x - fx * dist;
+      dZ = target.z - fz * dist;
+      dY = target.y + 15;
+      lX = target.x + fx * 12;
+      lY = target.y;
+      lZ = target.z + fz * 12;
+      targetFov = target.isBoosting ? 80 : 72;
+    } else if (mode === 'top') {
+      // Overhead, north-up (matches the radar): watch the whole fight
+      const h = isObbyMode ? 52 : 68;
+      dX = target.x;
+      dZ = target.z + h * 0.32;
+      dY = target.y + h;
+      lX = target.x;
+      lY = target.y;
+      lZ = target.z;
+      targetFov = 64;
+    } else {
+      const dist = target.isBoosting ? 10.8 : 9.4;
+      dX = target.x - fx * dist;
+      dZ = target.z - fz * dist;
+      dY = target.y + 4.6;
+      lX = target.x + fx * 6;
+      lY = target.y + 1.1;
+      lZ = target.z + fz * 6;
+    }
+
+    const k = Math.min(1, 9 * dt);
+    camera.position.x += (dX - camera.position.x) * k;
+    camera.position.y += (dY - camera.position.y) * k;
+    camera.position.z += (dZ - camera.position.z) * k;
+    camLook.x += (lX - camLook.x) * Math.min(1, 12 * dt);
+    camLook.y += (lY - camLook.y) * Math.min(1, 12 * dt);
+    camLook.z += (lZ - camLook.z) * Math.min(1, 12 * dt);
+    camera.lookAt(camLook);
+
+    camera.fov += (targetFov - camera.fov) * Math.min(1, 8 * dt);
+    camera.updateProjectionMatrix();
+
+    const specEl = document.getElementById('hud-spectate');
+    if (specEl) {
+      const spectating = !racers[0].alive && target !== racers[0];
+      specEl.classList.toggle('hidden', !spectating);
+      if (spectating) specEl.innerHTML = `👁 관전 중: <b>${target.name}</b> · ←/→ 다른 라이더 보기`;
     }
   }
 
@@ -1277,6 +1564,9 @@
     isObbyMode = false;
     arenaGroup.visible = true;
     sound.updateEngine(0, false, false, false);
+    sound.updateSkid(0);
+    countdownTimer = 0;
+    startLightsEl.classList.add('hidden');
     clearWorldEntities();
     document.getElementById('hud').classList.add('hidden');
     document.getElementById('btn-exit-practice').classList.add('hidden');
@@ -1447,6 +1737,134 @@
     }
   }
 
+  // ---------- Sparks: bright additive streaks that fly, bounce & fade ----------
+  const MAX_SPARKS = 700;
+  const sparkGeo = new THREE.BoxGeometry(0.035, 0.035, 0.4);
+  const sparkMatCache = new Map();
+  let sparks = [];
+  const _sparkTmp = new THREE.Vector3();
+
+  function getSparkMat(colorHex) {
+    let m = sparkMatCache.get(colorHex);
+    if (!m) {
+      m = new THREE.MeshBasicMaterial({
+        color: colorHex,
+        transparent: true,
+        opacity: 1,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false
+      });
+      sparkMatCache.set(colorHex, m);
+    }
+    return m;
+  }
+
+  // Hot spark palette: mixes the given color with white-hot and amber sparks
+  function sparkColor(baseHex) {
+    const r = Math.random();
+    if (r < 0.35) return 0xffffff;
+    if (r < 0.55) return 0xffd27a;
+    return baseHex;
+  }
+
+  function spawnSparks(x, y, z, colorHex, count, opts = {}) {
+    const speed = opts.speed !== undefined ? opts.speed : 10;
+    const up = opts.up !== undefined ? opts.up : 6;
+    const life = opts.life !== undefined ? opts.life : 0.55;
+    const dirX = opts.dirX || 0;
+    const dirZ = opts.dirZ || 0;
+    const spread = opts.spread !== undefined ? opts.spread : 1;
+    const gravity = opts.gravity !== undefined ? opts.gravity : 30;
+    const size = opts.size || 1;
+    for (let i = 0; i < count; i++) {
+      if (sparks.length >= MAX_SPARKS) {
+        const old = sparks.shift();
+        scene.remove(old.mesh);
+      }
+      const mesh = new THREE.Mesh(sparkGeo, getSparkMat(opts.pure ? colorHex : sparkColor(colorHex)));
+      mesh.position.set(x, y, z);
+      const ang = Math.random() * Math.PI * 2;
+      const spd = speed * (0.35 + Math.random() * 0.9);
+      const vx = dirX * speed + Math.cos(ang) * spd * spread;
+      const vz = dirZ * speed + Math.sin(ang) * spd * spread;
+      const vy = up * (0.4 + Math.random());
+      const s = size * (0.7 + Math.random() * 0.7);
+      mesh.scale.set(s, s, s);
+      scene.add(mesh);
+      sparks.push({ mesh, vx, vy, vz, gravity, life: life * (0.6 + Math.random() * 0.8), age: 0, size: s });
+    }
+  }
+
+  function updateSparks(dt) {
+    for (let i = sparks.length - 1; i >= 0; i--) {
+      const sp = sparks[i];
+      sp.age += dt;
+      if (sp.age >= sp.life) {
+        scene.remove(sp.mesh);
+        sparks.splice(i, 1);
+        continue;
+      }
+      sp.vy -= sp.gravity * dt;
+      const pos = sp.mesh.position;
+      pos.x += sp.vx * dt;
+      pos.y += sp.vy * dt;
+      pos.z += sp.vz * dt;
+      if (pos.y < 0.05 && sp.vy < 0) {
+        // Bounce off the floor, losing energy -> "팍팍" skittering
+        pos.y = 0.05;
+        sp.vy *= -0.42;
+        sp.vx *= 0.7;
+        sp.vz *= 0.7;
+      }
+      // Stretch along velocity like a streak, shrink as it dies
+      const v = Math.hypot(sp.vx, sp.vy, sp.vz);
+      const fade = 1 - sp.age / sp.life;
+      _sparkTmp.set(pos.x + sp.vx, pos.y + sp.vy, pos.z + sp.vz);
+      sp.mesh.lookAt(_sparkTmp);
+      const w = sp.size * (0.4 + fade * 0.8);
+      sp.mesh.scale.set(w, w, sp.size * Math.min(1.8, 0.25 + v * 0.05) * fade);
+    }
+  }
+
+  function clearSparks() {
+    for (const sp of sparks) scene.remove(sp.mesh);
+    sparks = [];
+  }
+
+  // Firework shell bursting in the sky (victory celebration)
+  function spawnFirework(x, y, z) {
+    const palette = [0xff2a55, 0x00f0ff, 0xffd700, 0x39ff14, 0xff2ae6, 0xff9f1c, 0xb84dff];
+    const c = palette[Math.floor(Math.random() * palette.length)];
+    const n = 70;
+    for (let i = 0; i < n; i++) {
+      if (sparks.length >= MAX_SPARKS) {
+        const old = sparks.shift();
+        scene.remove(old.mesh);
+      }
+      // Uniform sphere burst
+      const u = Math.random() * 2 - 1;
+      const th = Math.random() * Math.PI * 2;
+      const rr = Math.sqrt(1 - u * u);
+      const spd = 16 + Math.random() * 6;
+      const mesh = new THREE.Mesh(sparkGeo, getSparkMat(Math.random() < 0.2 ? 0xffffff : c));
+      mesh.position.set(x, y, z);
+      const s = 1.5 + Math.random() * 0.8;
+      mesh.scale.set(s, s, s);
+      scene.add(mesh);
+      sparks.push({
+        mesh,
+        vx: rr * Math.cos(th) * spd,
+        vy: u * spd,
+        vz: rr * Math.sin(th) * spd,
+        gravity: 9,
+        life: 1.1 + Math.random() * 0.6,
+        age: 0,
+        size: s
+      });
+    }
+    sound.playFirework();
+  }
+
   let bannerTimeout = null;
   function showBanner(text, subText = '') {
     const b = document.getElementById('banner');
@@ -1474,6 +1892,7 @@
     victim.survivalTime = elapsedMatch;
     victim.meshObj.root.visible = false;
     spawnExplosion(victim.x, victim.z, victim.colorHex);
+    spawnSparks(victim.x, victim.y + 0.8, victim.z, victim.colorHex, 70, { speed: 20, up: 14, life: 0.9, size: 1.4 });
 
     if (killer && killer.id !== victim.id) {
       killer.kills += 1;
@@ -1598,8 +2017,82 @@
   // =========================================================
   let lastTime = performance.now();
 
+  function updateEffects(dt) {
+    // Age & remove Light Walls (4.0s lifetime)
+    for (let i = lightWalls.length - 1; i >= 0; i--) {
+      const w = lightWalls[i];
+      w.age += dt;
+      if (w.age >= WALL_LIFETIME) {
+        scene.remove(w.mesh);
+        w.mat.dispose();
+        lightWalls.splice(i, 1);
+      } else if (w.age > WALL_LIFETIME - 1.0) {
+        // Fade out in final 1s so players can predict disappearance
+        w.mat.opacity = 0.85 * (WALL_LIFETIME - w.age);
+      }
+    }
+
+    // Age & remove Blue Zones
+    for (let i = blueZones.length - 1; i >= 0; i--) {
+      const b = blueZones[i];
+      b.age += dt;
+      if (b.age >= BLUE_ZONE_LIFETIME) {
+        scene.remove(b.mesh);
+        b.mat.dispose();
+        blueZones.splice(i, 1);
+      } else {
+        b.mat.opacity = 0.55 * (1 - b.age / BLUE_ZONE_LIFETIME);
+      }
+    }
+
+    // Update explosion & trail particles
+    for (let i = particles.length - 1; i >= 0; i--) {
+      const p = particles[i];
+      const life = p.life || 0.9;
+      const grav = p.gravity !== undefined ? p.gravity : 26;
+      p.age += dt;
+      p.vy -= grav * dt;
+      p.mesh.position.x += p.vx * dt;
+      p.mesh.position.y = Math.max(0.1, p.mesh.position.y + p.vy * dt);
+      p.mesh.position.z += p.vz * dt;
+      if (p.spin) {
+        p.mesh.rotation.x += p.spin * dt;
+        p.mesh.rotation.y += p.spin * dt;
+      }
+      p.mat.opacity = Math.max(0, 1 - p.age / life);
+      if (p.age >= life) {
+        scene.remove(p.mesh);
+        p.mat.dispose();
+        particles.splice(i, 1);
+      }
+    }
+
+    updateSparks(dt);
+  }
+
+
   function update(dt) {
     if (gameState !== 'playing') return;
+
+    if (countdownTimer > 0) {
+      // Frozen on the grid: lights count down, player can rev the engine to get ready
+      updateCountdown(dt);
+      const p = racers[0];
+      const revving = !!(keys['KeyW'] || keys['ArrowUp']);
+      sound.updateEngine(revving ? 0.55 + Math.random() * 0.12 : 0.08, false, false, true);
+      sound.updateSkid(0);
+      updateEffects(dt);
+      for (const r of racers) {
+        r.meshObj.root.position.set(r.x, r.y, r.z);
+        // Little rev wobble so the bikes look alive on the grid
+        r.meshObj.tiltGroup.rotation.z = Math.sin(performance.now() * 0.03 + r.x) * (r.isPlayer && revving ? 0.025 : 0.008);
+      }
+      updateCamera(p, dt);
+      updateHUD(p);
+      drawMinimap(p);
+      return;
+    }
+    updateGoFlash(dt);
 
     elapsedMatch += dt;
     if (isObbyMode) {
@@ -1657,9 +2150,9 @@
         ePressedLast = eDown;
 
         ctrl = {
-          throttle: keys['KeyW'] ? 1 : 0,
-          brake: keys['KeyF'] ? 1 : 0,
-          steer: (keys['KeyA'] ? 1 : 0) - (keys['KeyD'] ? 1 : 0),
+          throttle: (keys['KeyW'] || keys['ArrowUp']) ? 1 : 0,
+          brake: (keys['KeyF'] || keys['ArrowDown']) ? 1 : 0,
+          steer: ((keys['KeyA'] || keys['ArrowLeft']) ? 1 : 0) - ((keys['KeyD'] || keys['ArrowRight']) ? 1 : 0),
           drift: shiftHeld,
           boost: !!keys['KeyR'],
           wheelie: ctrlHeld
@@ -1784,6 +2277,10 @@
         }
       } else {
         const clampedPos = clampToArena(r.x, r.z, currentRadius, selectedMapId, 1.2);
+        if (Math.abs(clampedPos.x - r.x) + Math.abs(clampedPos.z - r.z) > 0.01 && Math.random() < 0.7) {
+          // Scraping the energy fence throws sparks
+          spawnSparks(r.x, r.y + 0.5, r.z, 0x9fe8ff, 3, { speed: 8, up: 6, life: 0.4 });
+        }
         r.x = clampedPos.x;
         r.z = clampedPos.z;
       }
@@ -1839,56 +2336,28 @@
         r.meshObj.neonMat.color.setHSL(hue, 1.0, 0.55);
         r.meshObj.neonMat.emissive.setHSL(hue, 1.0, 0.5);
       }
-    }
 
-    // Age & remove Light Walls (4.0s lifetime)
-    for (let i = lightWalls.length - 1; i >= 0; i--) {
-      const w = lightWalls[i];
-      w.age += dt;
-      if (w.age >= WALL_LIFETIME) {
-        scene.remove(w.mesh);
-        w.mat.dispose();
-        lightWalls.splice(i, 1);
-      } else if (w.age > WALL_LIFETIME - 1.0) {
-        // Fade out in final 1s so players can predict disappearance
-        w.mat.opacity = 0.85 * (WALL_LIFETIME - w.age);
+      // Sparks: rear tyre position (behind the bike, slid out by the drift)
+      const sparkHex = r.isRainbow ? r.meshObj.neonMat.color.getHex() : r.colorHex;
+      const rearX = r.x - fx * 1.0;
+      const rearZ = r.z - fz * 1.0;
+      if (r.isDrifting && r.y <= targetY + 0.05) {
+        // Shower thrown outward from the slide
+        const outX = -fx * 0.5 + rxSide * ctrl.steer * 0.7;
+        const outZ = -fz * 0.5 + rzSide * ctrl.steer * 0.7;
+        const n = r.isPlayer ? 4 : 2;
+        spawnSparks(rearX, r.y + 0.15, rearZ, sparkHex, n, { speed: 9, up: 5, dirX: outX, dirZ: outZ, spread: 0.6, life: 0.45, size: 0.75 });
       }
-    }
-
-    // Age & remove Blue Zones
-    for (let i = blueZones.length - 1; i >= 0; i--) {
-      const b = blueZones[i];
-      b.age += dt;
-      if (b.age >= BLUE_ZONE_LIFETIME) {
-        scene.remove(b.mesh);
-        b.mat.dispose();
-        blueZones.splice(i, 1);
-      } else {
-        b.mat.opacity = 0.55 * (1 - b.age / BLUE_ZONE_LIFETIME);
+      if (r.isBoosting) {
+        spawnSparks(rearX, r.y + 0.6, rearZ, sparkHex, r.isPlayer ? 3 : 1, { speed: 7, up: 2.5, dirX: -fx * 1.1, dirZ: -fz * 1.1, spread: 0.5, life: 0.35 });
+      }
+      if (Math.random() < (r.isPlayer ? 0.35 : 0.15)) {
+        // Light-wall crackle while riding
+        spawnSparks(rearX, r.y + 0.9 + Math.random() * 0.6, rearZ, sparkHex, 1, { speed: 4, up: 4, life: 0.45, size: 0.8 });
       }
     }
 
-    // Update explosion & trail particles
-    for (let i = particles.length - 1; i >= 0; i--) {
-      const p = particles[i];
-      const life = p.life || 0.9;
-      const grav = p.gravity !== undefined ? p.gravity : 26;
-      p.age += dt;
-      p.vy -= grav * dt;
-      p.mesh.position.x += p.vx * dt;
-      p.mesh.position.y = Math.max(0.1, p.mesh.position.y + p.vy * dt);
-      p.mesh.position.z += p.vz * dt;
-      if (p.spin) {
-        p.mesh.rotation.x += p.spin * dt;
-        p.mesh.rotation.y += p.spin * dt;
-      }
-      p.mat.opacity = Math.max(0, 1 - p.age / life);
-      if (p.age >= life) {
-        scene.remove(p.mesh);
-        p.mat.dispose();
-        particles.splice(i, 1);
-      }
-    }
+    updateEffects(dt);
 
     // Spawn & animate Coins & Power-up Items (skip auto-spawn in Obby)
     if (!isObbyMode) {
@@ -2020,24 +2489,9 @@
       }
     }
 
-    // Update Camera (3rd-person back view following player, or spectate alive racer)
+    // Update Camera (chase / wide / top; spectate another rider after elimination)
     const player = racers[0];
-    const camTarget = player.alive ? player : (racers.find(r => r.alive) || player);
-    const fx = -Math.sin(camTarget.heading);
-    const fz = -Math.cos(camTarget.heading);
-    const camDist = camTarget.isBoosting ? 10.8 : 9.4;
-    const desiredCamX = camTarget.x - fx * camDist;
-    const desiredCamZ = camTarget.z - fz * camDist;
-    const desiredCamY = camTarget.y + 4.6;
-
-    camera.position.x += (desiredCamX - camera.position.x) * Math.min(1, 9 * dt);
-    camera.position.y += (desiredCamY - camera.position.y) * Math.min(1, 9 * dt);
-    camera.position.z += (desiredCamZ - camera.position.z) * Math.min(1, 9 * dt);
-    camera.lookAt(camTarget.x + fx * 6, camTarget.y + 1.1, camTarget.z + fz * 6);
-
-    const targetFov = camTarget.isBoosting ? 78 : 68;
-    camera.fov += (targetFov - camera.fov) * Math.min(1, 8 * dt);
-    camera.updateProjectionMatrix();
+    updateCamera(getCameraTarget(), dt);
 
     // Update Engine Sound
     sound.updateEngine(
@@ -2046,6 +2500,7 @@
       player.isWheelie,
       player.alive
     );
+    sound.updateSkid(player.alive && player.isDrifting ? Math.min(1, 0.55 + player.speed / 90) : 0);
 
     // Update HUD & Minimap
     updateHUD(player);
@@ -2054,12 +2509,25 @@
     // Check Match End Conditions (never auto-end in Practice Mode)
     if (isObbyMode) {
       if (player.obbyFinished || elapsedMatch >= 120) {
-        endObbyRace();
+        const firstHome = racers.filter(r => r.obbyFinished).sort((a, b) => a.obbyFinishTime - b.obbyFinishTime)[0];
+        if (firstHome && firstHome.isPlayer) {
+          startCelebration('1ST PLACE!', '오비 레이스 1등 골인! 축하합니다 🎉', endObbyRace);
+        } else {
+          endObbyRace();
+        }
       }
     } else if (!isPracticeMode) {
       const aliveRacers = racers.filter(r => r.alive);
       if (aliveRacers.length <= 1 || timeLeft <= 0) {
-        endMatch(aliveRacers);
+        const winner = rankSurvivalRacers()[0];
+        if (winner && winner.isPlayer) {
+          const sub = aliveRacers.length === 1
+            ? '모든 라이더를 물리치고 최후의 생존자가 되었습니다! 🎉'
+            : `시간 종료 · 최다 처치(${player.kills}킬)로 우승! 🎉`;
+          startCelebration('VICTORY!', sub, () => endMatch(aliveRacers));
+        } else {
+          endMatch(aliveRacers);
+        }
       }
     }
   }
@@ -2210,17 +2678,115 @@
   // =========================================================
   // 10. MATCH END & REWARDS
   // =========================================================
-  function endMatch(aliveRacers) {
-    gameState = 'ended';
-    sound.updateEngine(0, false, false, false);
-    document.getElementById('hud').classList.add('hidden');
-
-    // Rank racers: alive first, then highest kills, then longest survivalTime
-    const sorted = [...racers].sort((a, b) => {
+  // Rank racers: alive first, then highest kills, then longest survivalTime
+  function rankSurvivalRacers() {
+    return [...racers].sort((a, b) => {
       if (a.alive !== b.alive) return a.alive ? -1 : 1;
       if (a.kills !== b.kills) return b.kills - a.kills;
       return b.survivalTime - a.survivalTime;
     });
+  }
+
+  // =========================================================
+  // VICTORY CELEBRATION (fireworks + orbit camera, then results)
+  // =========================================================
+  const CELEBRATE_DURATION = 5.0;
+  function startCelebration(title, subText, onDone) {
+    gameState = 'celebrating';
+    celebrateTimer = CELEBRATE_DURATION;
+    celebrateDone = onDone;
+    celebrateTarget = racers[0];
+    const p = celebrateTarget;
+    celebrateAngle = Math.atan2(camera.position.x - p.x, camera.position.z - p.z);
+    fireworkTimer = 0;
+    sound.updateEngine(0, false, false, false);
+    sound.updateSkid(0);
+    sound.playVictory();
+    hideBanner();
+    clearTimeout(bannerTimeout);
+    document.getElementById('hud').classList.add('hidden');
+    document.getElementById('victory-title').textContent = title;
+    document.getElementById('victory-sub').textContent = subText;
+    document.getElementById('victory-overlay').classList.remove('hidden');
+    spawnConfetti();
+    // Immediate big burst around the champion
+    spawnSparks(p.x, p.y + 1, p.z, p.colorHex, 90, { speed: 18, up: 16, life: 1.1, size: 1.5 });
+  }
+
+  function updateCelebration(dt) {
+    const p = celebrateTarget;
+    celebrateTimer -= dt;
+    updateEffects(dt);
+
+    // Victory lap pose: bike does a slow wheelie in place
+    p.meshObj.pitchGroup.rotation.x += (0.42 - p.meshObj.pitchGroup.rotation.x) * Math.min(1, 4 * dt);
+    p.meshObj.tiltGroup.rotation.z *= 0.9;
+
+    fireworkTimer -= dt;
+    if (fireworkTimer <= 0) {
+      fireworkTimer = 0.28 + Math.random() * 0.3;
+      const a = Math.random() * Math.PI * 2;
+      // Burst behind the champion as seen from the orbiting camera, so they stay in frame
+      const away = celebrateAngle + Math.PI + (Math.random() - 0.5) * 1.6;
+      const d = 16 + Math.random() * 16;
+      spawnFirework(p.x + Math.sin(away) * d, p.y + 9 + Math.random() * 8, p.z + Math.cos(away) * d);
+    }
+    if (Math.random() < 0.5) {
+      spawnSparks(p.x, p.y + 0.3, p.z, p.colorHex, 2, { speed: 6, up: 9, life: 0.7 });
+    }
+
+    // Orbit the champion
+    celebrateAngle += dt * 0.7;
+    const r = 13;
+    const tx = p.x + Math.sin(celebrateAngle) * r;
+    const tz = p.z + Math.cos(celebrateAngle) * r;
+    const k = Math.min(1, 3 * dt);
+    camera.position.x += (tx - camera.position.x) * k;
+    camera.position.y += (p.y + 6 - camera.position.y) * k;
+    camera.position.z += (tz - camera.position.z) * k;
+    camLook.x += (p.x - camLook.x) * k;
+    camLook.y += (p.y + 4.5 - camLook.y) * k;
+    camLook.z += (p.z - camLook.z) * k;
+    camera.lookAt(camLook);
+    camera.fov += (60 - camera.fov) * Math.min(1, 3 * dt);
+    camera.updateProjectionMatrix();
+
+    if (celebrateTimer <= 0) finishCelebration();
+  }
+
+  function finishCelebration() {
+    if (gameState !== 'celebrating') return;
+    document.getElementById('victory-overlay').classList.add('hidden');
+    document.getElementById('confetti').innerHTML = '';
+    const done = celebrateDone;
+    celebrateDone = null;
+    if (done) done();
+  }
+
+  function spawnConfetti() {
+    const box = document.getElementById('confetti');
+    box.innerHTML = '';
+    const colors = ['#ff2a55', '#00f0ff', '#ffd700', '#39ff14', '#ff2ae6', '#ff9f1c', '#ffffff'];
+    for (let i = 0; i < 90; i++) {
+      const c = document.createElement('i');
+      c.style.left = `${Math.random() * 100}%`;
+      c.style.background = colors[i % colors.length];
+      c.style.animationDelay = `${Math.random() * 1.8}s`;
+      c.style.animationDuration = `${2.4 + Math.random() * 2}s`;
+      c.style.setProperty('--drift', `${(Math.random() - 0.5) * 220}px`);
+      c.style.setProperty('--spin', `${(Math.random() < 0.5 ? -1 : 1) * (360 + Math.random() * 720)}deg`);
+      box.appendChild(c);
+    }
+  }
+
+  function endMatch(aliveRacers) {
+    gameState = 'ended';
+    sound.updateEngine(0, false, false, false);
+    sound.updateSkid(0);
+    startLightsEl.classList.add('hidden');
+    document.getElementById('hud').classList.add('hidden');
+
+    const sorted = rankSurvivalRacers();
 
     const winner = sorted[0];
     const player = racers[0];
@@ -2415,6 +2981,8 @@
   function endObbyRace() {
     gameState = 'ended';
     sound.updateEngine(0, false, false, false);
+    sound.updateSkid(0);
+    startLightsEl.classList.add('hidden');
     document.getElementById('hud').classList.add('hidden');
     document.getElementById('btn-exit-practice').classList.add('hidden');
 
@@ -2461,6 +3029,7 @@
     showOnlyOverlay('result-screen');
   }
 
+  document.getElementById('victory-overlay').addEventListener('click', finishCelebration);
   document.getElementById('btn-play').addEventListener('click', () => startMatch('survival'));
   document.getElementById('btn-obby').addEventListener('click', () => startMatch('obby'));
   document.getElementById('btn-practice').addEventListener('click', () => startMatch('practice'));
@@ -2500,6 +3069,8 @@
 
     if (gameState === 'playing') {
       update(dt);
+    } else if (gameState === 'celebrating') {
+      updateCelebration(dt);
     } else {
       // Orbit camera gently in lobby/result
       const t = now * 0.00025;

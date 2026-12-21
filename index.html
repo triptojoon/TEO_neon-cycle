@@ -42,6 +42,20 @@
       <div class="minimap-label">RADAR</div>
     </div>
 
+    <!-- Start Lights (traffic-light countdown) -->
+    <div id="start-lights" class="start-lights hidden">
+      <div class="lights-housing">
+        <span class="lamp"></span>
+        <span class="lamp"></span>
+        <span class="lamp"></span>
+      </div>
+      <div id="start-lights-text" class="start-lights-text">READY</div>
+      <div class="start-lights-hint"><b>W / ↑</b> 를 눌러 엔진을 예열하세요!</div>
+    </div>
+
+    <div id="hud-camera" class="hud-camera">📷 기본 추적 [C]</div>
+    <div id="hud-spectate" class="hud-spectate hidden"></div>
+
     <!-- Center Kill / Event Banner -->
     <div id="banner" class="banner hidden">ELIMINATED!</div>
     <div id="sub-banner" class="sub-banner hidden"></div>
@@ -49,12 +63,13 @@
     <!-- Bottom Gauges -->
     <div class="hud-bottom">
       <div class="controls-mini">
-        <span><b>W/F</b> 가속/브레이크</span>
-        <span><b>A/D</b> 커브</span>
+        <span><b>W/F · ↑/↓</b> 가속/브레이크</span>
+        <span><b>A/D · ←/→</b> 커브</span>
         <span><b>Q/E</b> 90°턴</span>
         <span><b>Shift</b> 드리프트</span>
         <span><b>R</b> 부스터</span>
         <span><b>Ctrl</b> 앞바퀴 들기</span>
+        <span><b>C</b> 카메라 시점</span>
       </div>
 
       <div class="gauges">
@@ -83,6 +98,15 @@
         </div>
       </div>
     </div>
+  </div>
+
+  <!-- Victory Celebration -->
+  <div id="victory-overlay" class="victory-overlay hidden">
+    <div id="confetti" class="confetti"></div>
+    <div class="victory-crown">🏆</div>
+    <div id="victory-title" class="victory-title">VICTORY!</div>
+    <div id="victory-sub" class="victory-sub">최후의 생존자가 되었습니다!</div>
+    <div class="victory-skip">클릭하면 결과 화면으로</div>
   </div>
 
   <!-- Lobby / Title Screen -->
