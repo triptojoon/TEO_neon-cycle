@@ -33,7 +33,7 @@
         <span class="label">COINS</span>
         <span id="hud-coins" class="value" style="color:#ffd84d">0</span>
       </div>
-      <button id="btn-exit-practice" class="btn-exit-practice hidden">✕ 연습 종료 (ESC)</button>
+      <button id="btn-exit-practice" class="btn-exit-practice hidden">✕ 연습 종료<span class="key-only"> (ESC)</span></button>
     </div>
 
     <!-- Circular Minimap -->
@@ -50,7 +50,8 @@
         <span class="lamp"></span>
       </div>
       <div id="start-lights-text" class="start-lights-text">READY</div>
-      <div class="start-lights-hint"><b>W / ↑</b> 를 눌러 엔진을 예열하세요!</div>
+      <div class="start-lights-hint key-only"><b>W / ↑</b> 를 눌러 엔진을 예열하세요!</div>
+      <div class="start-lights-hint touch-only">가속은 자동! 방향과 부스터를 준비하세요!</div>
     </div>
 
     <div id="hud-camera" class="hud-camera">📷 기본 추적 [C]</div>
@@ -83,7 +84,7 @@
 
         <div class="gauge-box">
           <div class="gauge-header">
-            <span>BOOSTER [R]</span>
+            <span>BOOSTER<span class="key-only"> [R]</span></span>
             <span id="hud-boost-status">READY</span>
           </div>
           <div class="bar-bg"><div id="boost-bar" class="bar-fill boost"></div></div>
@@ -91,7 +92,7 @@
 
         <div class="gauge-box">
           <div class="gauge-header">
-            <span>WHEELIE [CTRL]</span>
+            <span>WHEELIE<span class="key-only"> [CTRL]</span></span>
             <span id="hud-wheelie-status">READY</span>
           </div>
           <div class="bar-bg"><div id="wheelie-bar" class="bar-fill wheelie"></div></div>
@@ -106,7 +107,7 @@
     <div class="victory-crown">🏆</div>
     <div id="victory-title" class="victory-title">VICTORY!</div>
     <div id="victory-sub" class="victory-sub">최후의 생존자가 되었습니다!</div>
-    <div class="victory-skip">클릭하면 결과 화면으로</div>
+    <div class="victory-skip">화면을 누르면 결과 화면으로</div>
   </div>
 
   <!-- Lobby / Title Screen -->
@@ -192,6 +193,7 @@
   </div>
 
   <script src="https://cdn.jsdelivr.net/npm/three@0.147.0/build/three.min.js"></script>
+  <script src="touch.js"></script>
   <script src="game.js"></script>
 </body>
 </html>

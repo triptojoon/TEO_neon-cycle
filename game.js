@@ -545,7 +545,7 @@
   const camera = new THREE.PerspectiveCamera(68, window.innerWidth / window.innerHeight, 0.2, 600);
   const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
   renderer.setSize(window.innerWidth, window.innerHeight);
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio, window.TEO_TOUCH ? 1.5 : 2));
   container.appendChild(renderer.domElement);
 
   window.addEventListener('resize', () => {
@@ -1413,7 +1413,7 @@
     document.getElementById('hud').classList.remove('hidden');
     document.getElementById('btn-exit-practice').classList.toggle('hidden', !isPracticeMode);
     hideBanner();
-    beginCountdown(isPracticeMode ? ['PRACTICE MODE', '자유 연습장 · 자폭 없음 · ESC로 나가기'] : null);
+    beginCountdown(isPracticeMode ? ['PRACTICE MODE', `자유 연습장 · 자폭 없음 · ${window.TEO_TOUCH ? '연습 종료로' : 'ESC로'} 나가기`] : null);
   }
 
   // =========================================================
@@ -1483,7 +1483,7 @@
 
   function updateCameraModeLabel() {
     const el = document.getElementById('hud-camera');
-    if (el) el.textContent = `📷 ${CAMERA_MODES[cameraModeIdx].label} [C]`;
+    if (el) el.textContent = `📷 ${CAMERA_MODES[cameraModeIdx].label}${window.TEO_TOUCH ? '' : ' [C]'}`;
   }
 
   function cycleSpectate(dir) {
@@ -1538,6 +1538,7 @@
       lZ = target.z + fz * 6;
     }
 
+    if (camera.aspect < 1) targetFov += 14; // 세로 화면에서는 옆이 더 보이게
     const k = Math.min(1, 9 * dt);
     camera.position.x += (dX - camera.position.x) * k;
     camera.position.y += (dY - camera.position.y) * k;
@@ -2078,7 +2079,7 @@
       // Frozen on the grid: lights count down, player can rev the engine to get ready
       updateCountdown(dt);
       const p = racers[0];
-      const revving = !!(keys['KeyW'] || keys['ArrowUp']);
+      const revving = !!(window.TEO_TOUCH || keys['KeyW'] || keys['ArrowUp']);
       sound.updateEngine(revving ? 0.55 + Math.random() * 0.12 : 0.08, false, false, true);
       sound.updateSkid(0);
       updateEffects(dt);
@@ -2150,7 +2151,8 @@
         ePressedLast = eDown;
 
         ctrl = {
-          throttle: (keys['KeyW'] || keys['ArrowUp']) ? 1 : 0,
+          // 터치에서는 브레이크를 밟지 않는 동안 자동으로 가속한다
+          throttle: (keys['KeyW'] || keys['ArrowUp'] || (window.TEO_TOUCH && !keys['ArrowDown'])) ? 1 : 0,
           brake: (keys['KeyF'] || keys['ArrowDown']) ? 1 : 0,
           steer: ((keys['KeyA'] || keys['ArrowLeft']) ? 1 : 0) - ((keys['KeyD'] || keys['ArrowRight']) ? 1 : 0),
           drift: shiftHeld,
