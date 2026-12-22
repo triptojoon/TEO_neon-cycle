@@ -2274,6 +2274,8 @@
         if (!r.obbyFinished && r.z <= -OBBY_LENGTH) {
           r.obbyFinished = true;
           r.obbyFinishTime = elapsedMatch;
+          // Teo Games 홈페이지 랭킹용: 오비 레이스 완주 시간(ms)
+          if (r.isPlayer) dispatchEvent(new CustomEvent('teogames:score', { detail: { board: 'obby', value: Math.round(elapsedMatch * 1000) } }));
         }
       } else {
         const clampedPos = clampToArena(r.x, r.z, currentRadius, selectedMapId, 1.2);
